@@ -1,0 +1,62 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+namespace MySshSecureFtp;
+public partial class MainWindow
+{
+ readonly Dictionary<DataGrid,(string Prefix,DateTime Last)> nameSearch=[];
+ void BeginLocalRename(Entry item)
+ {
+  if(busy)return;
+  foreach(var other in LocalFiles.Items.Cast<Entry>())other.IsRenaming=false;
+  LocalFiles.SelectedItem=item;LocalFiles.CurrentItem=item;LocalFiles.ScrollIntoView(item);
+  item.DraftName=item.Name;item.IsRenaming=true;
+ }
+ void RenameEditorVisible(object s,DependencyPropertyChangedEventArgs e)
+ {
+  if(s is TextBox box&&box.IsVisible)
+   Dispatcher.BeginInvoke(()=>{if(box.IsVisible){box.Focus();var dot=box.Text.LastIndexOf('.');box.Select(0,box.DataContext is Entry {IsDirectory:false}&&dot>0?dot:box.Text.Length);}});
+ }
+ async Task CommitLocalRename(TextBox box)
+ {
+  if(box.DataContext is not Entry {IsRenaming:true} item)return;
+  var name=box.Text;item.IsRenaming=false;
+  await RenameLocalEntry(item,name);
+  await Dispatcher.InvokeAsync(()=>LocalFiles.Focus());
+ }
+ async void RenameEditorKeyDown(object s,KeyEventArgs e)
+ {
+  if(s is not TextBox box)return;
+  if(e.Key==Key.Escape&&box.DataContext is Entry item){e.Handled=true;item.IsRenaming=false;LocalFiles.Focus();}
+  else if(e.Key==Key.Enter){e.Handled=true;await CommitLocalRename(box);}
+ }
+ async void RenameEditorLostFocus(object s,KeyboardFocusChangedEventArgs e){if(s is TextBox box)await CommitLocalRename(box);}
+ void FileListKeyDown(object s,KeyEventArgs e)
+ {
+  if(s is not DataGrid grid||Keyboard.FocusedElement is TextBox||busy)return;
+  if(grid==LocalFiles&&e.Key==Key.F2&&(grid.CurrentItem??grid.SelectedItem) is Entry item){e.Handled=true;BeginLocalRename(item);return;}
+  if(e.Key==Key.Escape){nameSearch.Remove(grid);return;}
+  if(e.Key==Key.Back&&nameSearch.TryGetValue(grid,out var state)&&state.Prefix.Length>0){e.Handled=true;var prefix=state.Prefix[..^1];nameSearch[grid]=(prefix,DateTime.UtcNow);if(prefix.Length>0)SelectName(grid,prefix,false);}
+ }
+ void FileListTextInput(object s,TextCompositionEventArgs e)
+ {
+  if(s is not DataGrid grid||Keyboard.FocusedElement is TextBox||busy||string.IsNullOrEmpty(e.Text)||(Keyboard.Modifiers&(ModifierKeys.Control|ModifierKeys.Alt))!=0||e.Text.Any(char.IsControl))return;
+  var now=DateTime.UtcNow;nameSearch.TryGetValue(grid,out var previous);
+  var prefix=(now-previous.Last).TotalMilliseconds<=1200?previous.Prefix??"":"";
+  bool cycle=prefix.Length==1&&string.Equals(prefix,e.Text,StringComparison.OrdinalIgnoreCase);
+  prefix=cycle?e.Text:prefix+e.Text;
+  nameSearch[grid]=(prefix,now);SelectName(grid,prefix,cycle);e.Handled=true;
+ }
+ static void SelectName(DataGrid grid,string prefix,bool cycle)
+ {
+  var items=grid.Items.OfType<Entry>().ToArray();if(items.Length==0)return;
+  var current=Array.IndexOf(items,grid.CurrentItem as Entry);var start=cycle?(current+1)%items.Length:0;
+  for(var offset=0;offset<items.Length;offset++)
+  {
+   var item=items[(start+offset)%items.Length];
+   if(!item.Name.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))continue;
+   grid.SelectedItem=item;grid.CurrentItem=item;grid.ScrollIntoView(item);return;
+  }
+ }
+}
+

@@ -1,0 +1,13 @@
+.tools/
+**/bin/
+**/obj/
+release/
+settings.json
+known_hosts.json
+logs/
+.vs/
+*.user
+*.suo
+*.tmp
+.env
+.env.*
