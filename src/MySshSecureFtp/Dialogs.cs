@@ -8,9 +8,29 @@ public static class Dialogs
   var w=new Window{Owner=owner,Title=title,Width=550,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize};
   var p=new StackPanel{Margin=new Thickness(15)};var t=new TextBox{Text=initial};p.Children.Add(t);var b=new Button{Content="確定",IsDefault=true};b.Click+=(_,_)=>w.DialogResult=true;p.Children.Add(b);w.Content=p;t.SelectAll();t.Loaded+=(_,_)=>t.Focus();return w.ShowDialog()==true?t.Text:null;
  }
- public static string? Password(Window owner)
+ public static string PasswordPrompt(HostProfile profile)
  {
-  var w=new Window{Owner=owner,Title="輸入密碼（不儲存）",Width=380,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize};var p=new StackPanel{Margin=new Thickness(15)};var t=new PasswordBox{Margin=new Thickness(3)};p.Children.Add(t);var b=new Button{Content="連線",IsDefault=true};b.Click+=(_,_)=>w.DialogResult=true;p.Children.Add(b);w.Content=p;t.Loaded+=(_,_)=>t.Focus();var result=w.ShowDialog()==true?t.Password:null;t.Clear();return result;
+  var endpoint=profile.Port==22?profile.Host:$"{profile.Host}:{profile.Port}";
+  var host=string.IsNullOrWhiteSpace(profile.Name)||string.Equals(profile.Name.Trim(),profile.Host.Trim(),StringComparison.OrdinalIgnoreCase)||string.Equals(profile.Name.Trim(),endpoint,StringComparison.OrdinalIgnoreCase)?endpoint:$"{profile.Name} ({endpoint})";
+  return $"主機：{host}\n帳號：{profile.User}";
+ }
+ public static (Window Window,PasswordBox Input) CreatePasswordDialog(Window? owner,HostProfile profile)
+ {
+  var w=new Window{Owner=owner,Title="輸入密碼（不儲存）",Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=owner==null?WindowStartupLocation.CenterScreen:WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize};
+  var p=new StackPanel{Margin=new Thickness(15)};
+  p.Children.Add(new TextBlock{Text=PasswordPrompt(profile),Margin=new Thickness(3,0,3,8),TextWrapping=TextWrapping.Wrap});
+  p.Children.Add(new TextBlock{Text="密碼：",Margin=new Thickness(3,0,3,2)});
+  var t=new PasswordBox{Margin=new Thickness(3,0,3,8),Padding=new Thickness(3,2,3,2)};p.Children.Add(t);
+  var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
+  var b=new Button{Content="連線",IsDefault=true,MinWidth=70};b.Click+=(_,_)=>w.DialogResult=true;buttons.Children.Add(b);
+  var cancel=new Button{Content="取消",IsCancel=true,MinWidth=70};buttons.Children.Add(cancel);
+  p.Children.Add(buttons);w.Content=p;t.Loaded+=(_,_)=>t.Focus();
+  return(w,t);
+ }
+ public static string? Password(Window owner,HostProfile profile)
+ {
+  var (w,t)=CreatePasswordDialog(owner,profile);
+  var result=w.ShowDialog()==true?t.Password:null;t.Clear();return result;
  }
  public static HostProfile? Profile(Window owner,HostProfile? original=null)
  {

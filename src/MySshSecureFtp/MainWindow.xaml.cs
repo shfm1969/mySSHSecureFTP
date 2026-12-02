@@ -80,7 +80,7 @@ public partial class MainWindow : Window
  async void QuickConnect(object s,RoutedEventArgs e){if(busy)return;var p=Dialogs.Profile(this);if(p!=null)await Run(()=>ConnectHost(p));}
  async Task ConnectHost(HostProfile p)
  {
-  var password=Dialogs.Password(this);if(password==null)return;
+  var password=Dialogs.Password(this,p);if(password==null)return;
   client?.Dispose();client=null;remoteLogicalPath=null;RemoteFiles.ItemsSource=null;activeHost=null;
   var candidate=SftpConnection.Create(p.Host,p.Port,p.User,password,settings.KeepAliveMinutes);password="";
   string? accepted=null;var key=$"{p.Host}:{p.Port}";

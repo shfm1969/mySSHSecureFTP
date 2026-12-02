@@ -49,6 +49,26 @@ class Program
    local.Text=download;timer=ConflictTimer();try{await Transfer([new(name,remoteName,false,false,Source().Size,time.AddSeconds(10))],false);}finally{timer.Stop();}
    Check(Last().Status=="完成"&&File.ReadAllText(Path.Combine(download,name))=="replacement\n"&&File.GetLastWriteTimeUtc(Path.Combine(download,name))==time.AddSeconds(10),"本機同名覆蓋與時間保留");
    var before=grid.Items.Count;await Transfer([new("folder","/folder",true,false,0,time)],true);Check(grid.Items.Count==before,"資料夾靜默略過");
+   var remoteSub="/enter-"+Guid.NewGuid().ToString("N");var remoteNested=remoteSub+"/nested.4gl";
+   c.CreateDirectory(remoteSub);c.WriteAllText(remoteNested,"nested");
+   try
+   {
+    remote.Text="/";await (Task)typeof(MainWindow).GetMethod("LoadRemote",flags)!.Invoke(w,null)!;
+    var subEntry=remoteList.Items.OfType<Entry>().First(f=>f.FullPath==remoteSub);
+    remoteList.SelectedItem=subEntry;remoteList.Focus();System.Windows.Input.Keyboard.Focus(remoteList);
+    var remoteEnter=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,PresentationSource.FromVisual(w),Environment.TickCount,System.Windows.Input.Key.Enter){RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+    remoteList.RaiseEvent(remoteEnter);
+    var busyField=typeof(MainWindow).GetField("busy",flags)!;
+    while((bool)busyField.GetValue(w)!)await Task.Delay(10);
+    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+    Check(remoteEnter.Handled&&remote.Text==remoteSub&&remoteList.Items.OfType<Entry>().Any(f=>f.Name=="nested.4gl")&&remoteList.IsKeyboardFocusWithin,"選取遠端資料夾按 Enter 進入該資料夾並保留清單焦點");
+    remote.Text="/";await (Task)typeof(MainWindow).GetMethod("LoadRemote",flags)!.Invoke(w,null)!;
+   }
+   finally
+   {
+    if(c.Exists(remoteNested))c.DeleteFile(remoteNested);
+    if(c.Exists(remoteSub))c.DeleteDirectory(remoteSub);
+   }
    await Transfer([new("link","/link",false,true,0,time)],true);Check(Last().Status.Contains("符號連結"),"符號連結不傳送");
    await Transfer([new("中文.4gl","/中文.4gl",false,false,0,time)],true);Check(Last().Status.Contains("ASCII"),"中文檔名略過");
    local.Text=folder;var large=Path.Combine(folder,"cancel.bin");using(var stream=File.Create(large))stream.SetLength(32*1024*1024);

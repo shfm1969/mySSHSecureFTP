@@ -82,8 +82,15 @@ class Program
   Check(((DataGrid)window.FindName("LocalFiles")).GridLinesVisibility==DataGridGridLinesVisibility.None&&((DataGrid)window.FindName("RemoteFiles")).GridLinesVisibility==DataGridGridLinesVisibility.None,"兩側檔案清單移除格線");
   Check(ShellIcons.Get("sample.txt",false)!=null&&ShellIcons.Get("folder",true)!=null&&ShellIcons.Get("sample.unknown-extension-test",false)!=null,"Windows 關聯圖示與資料夾及未知副檔名圖示可讀取");
   Check(window.ActualWidth>=980&&window.ActualHeight>=600,"視窗配置完成");
+  var sampleHost=new HostProfile{Name="測試主機",Host="10.0.0.8",Port=22,User="tiptop"};
+  var sameHost=new HostProfile{Name="10.0.0.8",Host="10.0.0.8",Port=2222,User="oper"};
+  Check(Dialogs.PasswordPrompt(sampleHost)=="主機：測試主機 (10.0.0.8)\n帳號：tiptop"&&Dialogs.PasswordPrompt(sameHost)=="主機：10.0.0.8:2222\n帳號：oper","密碼提示文字顯示主機名稱、位址、非預設連接埠及帳號");
+  var (pwdWindow,pwdBox)=Dialogs.CreatePasswordDialog(window,sampleHost);
+  var pwdPanel=(StackPanel)pwdWindow.Content;
+  Check(pwdPanel.Children.OfType<TextBlock>().Any(t=>t.Text.Contains("測試主機 (10.0.0.8)")&&t.Text.Contains("tiptop"))&&ReferenceEquals(pwdPanel.Children.OfType<PasswordBox>().Single(),pwdBox),"密碼輸入視窗顯示主機與帳號並包含密碼欄位");
+  pwdWindow.Close();
   window.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);window.UpdateLayout();
-  var bookmarkFolder=Path.Combine(AppContext.BaseDirectory,"path-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(bookmarkFolder);var child=Path.Combine(bookmarkFolder,"child");Directory.CreateDirectory(child);File.WriteAllText(Path.Combine(bookmarkFolder,"marker.txt"),"test");
+  var bookmarkFolder=Path.Combine(AppContext.BaseDirectory,"path-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(bookmarkFolder);var child=Path.Combine(bookmarkFolder,"child");Directory.CreateDirectory(child);var childFile=Path.Combine(child,"inside.txt");File.WriteAllText(childFile,"inside");File.WriteAllText(Path.Combine(bookmarkFolder,"marker.txt"),"test");
   try
   {
    const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
@@ -116,6 +123,14 @@ class Program
    Check(!outsideF5.Handled&&!localGrid.Items.OfType<Entry>().Any(f=>f.Name=="F5-test.txt"),"焦點在路徑輸入欄時 F5 不觸發清單更新");
    localGrid.Focus();var insideF5=F5();localGrid.RaiseEvent(insideF5);Settle();
    Check(insideF5.Handled&&localGrid.Items.OfType<Entry>().Any(f=>f.Name=="F5-test.txt"),"焦點在本機清單時 F5 重新載入檔案");
+   System.Windows.Input.KeyEventArgs EnterKey()=>new(System.Windows.Input.Keyboard.PrimaryDevice,PresentationSource.FromVisual(window),Environment.TickCount,System.Windows.Input.Key.Enter){RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+   var fileEntry=localGrid.Items.OfType<Entry>().First(f=>f.Name=="marker.txt");localGrid.SelectedItem=fileEntry;localGrid.Focus();
+   var fileEnter=EnterKey();localGrid.RaiseEvent(fileEnter);Settle();
+   Check(fileEnter.Handled&&path.Text==bookmarkFolder&&ReferenceEquals(localGrid.SelectedItem,fileEntry),"選取檔案按 Enter 不切換目錄且不移動選取列");
+   var folderEntry=localGrid.Items.OfType<Entry>().First(f=>f.Name=="child");localGrid.SelectedItem=folderEntry;localGrid.Focus();
+   var folderEnter=EnterKey();localGrid.RaiseEvent(folderEnter);Settle();
+   Check(folderEnter.Handled&&path.Text==child&&localGrid.Items.OfType<Entry>().Any(f=>f.Name=="inside.txt")&&localGrid.IsKeyboardFocusWithin,"選取本機資料夾按 Enter 進入該資料夾並保留清單焦點");
+   typeof(MainWindow).GetMethod("LocalUp",flags)!.Invoke(window,[window,new RoutedEventArgs()]);Settle();
    var dragEntries=localGrid.Items.OfType<Entry>().ToArray();var dragFiles=dragEntries.Where(f=>!f.IsDirectory).ToArray();
    var localData=MainWindow.BuildFileDragData(dragEntries,false);
    Check((localData.GetData("LocalEntries") as Entry[])?.Length==2&&localData.GetFileDropList().Count==2&&localData.GetFileDropList().Contains(refreshFile),"本機多檔拖曳同時提供內部傳輸及 Windows 標準檔案路徑");
@@ -136,7 +151,7 @@ class Program
     if(list!=localGrid){typeof(MainWindow).GetMethod("SelectName",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!.Invoke(null,[list,"al",true]);Check(((Entry)list.SelectedItem).Name=="alpine.4gl","重複字首可循環定位下一個符合項目");}
    }
   }
-  finally{File.Delete(Path.Combine(bookmarkFolder,"F5-test.txt"));File.Delete(Path.Combine(bookmarkFolder,"marker.txt"));Directory.Delete(child);Directory.Delete(bookmarkFolder);}
+  finally{if(File.Exists(Path.Combine(bookmarkFolder,"F5-test.txt")))File.Delete(Path.Combine(bookmarkFolder,"F5-test.txt"));if(File.Exists(Path.Combine(bookmarkFolder,"marker.txt")))File.Delete(Path.Combine(bookmarkFolder,"marker.txt"));if(File.Exists(childFile))File.Delete(childFile);if(Directory.Exists(child))Directory.Delete(child);if(Directory.Exists(bookmarkFolder))Directory.Delete(bookmarkFolder);}
   const System.Reflection.BindingFlags runFlags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
   var completion=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
   var originalCursor=System.Windows.Input.Mouse.OverrideCursor;

@@ -38,9 +38,33 @@ public partial class MainWindow
   else if(e.Key==Key.Enter){e.Handled=true;await CommitLocalRename(box);}
  }
  async void RenameEditorLostFocus(object s,KeyboardFocusChangedEventArgs e){if(s is TextBox box)await CommitLocalRename(box);}
+ async Task EnterDirectory(DataGrid grid,Entry folder)
+ {
+  if(grid==RemoteFiles&&client is not {IsConnected:true})return;
+  nameSearch.Remove(grid);
+  var pathBox=grid==LocalFiles?LocalPath:RemotePath;
+  var previous=pathBox.Text;
+  await Run(async()=>
+  {
+   try
+   {
+    pathBox.Text=folder.FullPath;
+    if(grid==LocalFiles)LoadLocal();else await LoadRemote();
+   }
+   catch{pathBox.Text=previous;throw;}
+  });
+  await Dispatcher.InvokeAsync(()=>{grid.Focus();Keyboard.Focus(grid);},System.Windows.Threading.DispatcherPriority.Input);
+ }
  async void FileListKeyDown(object s,KeyEventArgs e)
  {
   if(s is not DataGrid grid||Keyboard.FocusedElement is TextBox||busy)return;
+  if(e.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.None&&grid.IsKeyboardFocusWithin)
+  {
+   e.Handled=true;
+   if(grid.SelectedItems.Count==1&&grid.SelectedItem is Entry {IsDirectory:true,IsRenaming:false} folder)
+    await EnterDirectory(grid,folder);
+   return;
+  }
   if(grid==LocalFiles&&e.Key==Key.Delete&&Keyboard.Modifiers==ModifierKeys.None&&grid.IsKeyboardFocusWithin)
   {
    e.Handled=true;DeleteLocal(grid,e);return;

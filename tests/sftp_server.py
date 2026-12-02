@@ -51,6 +51,9 @@ class Sftp(paramiko.SFTPServerInterface):
  def mkdir(self,p,a):
   try:os.mkdir(self.local(p));return paramiko.SFTP_OK
   except OSError as e:return paramiko.SFTPServer.convert_errno(e.errno)
+ def rmdir(self,p):
+  try:os.rmdir(self.local(p));return paramiko.SFTP_OK
+  except OSError as e:return paramiko.SFTPServer.convert_errno(e.errno)
  def canonicalize(self,p):return '/'+os.path.relpath(self.local(p),ROOT).replace('\\','/')
 class ExtendedSFTP(paramiko.SFTPServer):
  def _send_server_version(self):
