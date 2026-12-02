@@ -38,22 +38,50 @@ public partial class MainWindow
   else if(e.Key==Key.Enter){e.Handled=true;await CommitLocalRename(box);}
  }
  async void RenameEditorLostFocus(object s,KeyboardFocusChangedEventArgs e){if(s is TextBox box)await CommitLocalRename(box);}
+ static DataGridCell? FirstCell(DependencyObject parent)
+ {
+  for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent);i++)
+  {
+   var child=System.Windows.Media.VisualTreeHelper.GetChild(parent,i);
+   if(child is DataGridCell cell)return cell;
+   if(FirstCell(child) is DataGridCell nested)return nested;
+  }
+  return null;
+ }
+ static void FocusFirstItem(DataGrid grid)
+ {
+  if(grid.Items.Count==0||grid.Items[0] is not Entry first){grid.Focus();Keyboard.Focus(grid);return;}
+  grid.SelectedItems.Clear();
+  grid.SelectedItem=first;
+  grid.CurrentItem=first;
+  if(grid.Columns.Count>0)grid.CurrentCell=new DataGridCellInfo(first,grid.Columns[0]);
+  grid.ScrollIntoView(first);
+  grid.UpdateLayout();
+  if(grid.ItemContainerGenerator.ContainerFromIndex(0) is DataGridRow row)
+  {
+   IInputElement target=FirstCell(row)??(IInputElement)row;
+   target.Focus();Keyboard.Focus(target);return;
+  }
+  grid.Focus();Keyboard.Focus(grid);
+ }
  async Task EnterDirectory(DataGrid grid,Entry folder)
  {
   if(grid==RemoteFiles&&client is not {IsConnected:true})return;
   nameSearch.Remove(grid);
   var pathBox=grid==LocalFiles?LocalPath:RemotePath;
   var previous=pathBox.Text;
+  var entered=false;
   await Run(async()=>
   {
    try
    {
     pathBox.Text=folder.FullPath;
     if(grid==LocalFiles)LoadLocal();else await LoadRemote();
+    entered=true;
    }
    catch{pathBox.Text=previous;throw;}
   });
-  await Dispatcher.InvokeAsync(()=>{grid.Focus();Keyboard.Focus(grid);},System.Windows.Threading.DispatcherPriority.Input);
+  await Dispatcher.InvokeAsync(()=>{if(entered)FocusFirstItem(grid);else{grid.Focus();Keyboard.Focus(grid);}},System.Windows.Threading.DispatcherPriority.Input);
  }
  async void FileListKeyDown(object s,KeyEventArgs e)
  {

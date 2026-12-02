@@ -49,8 +49,8 @@ class Program
    local.Text=download;timer=ConflictTimer();try{await Transfer([new(name,remoteName,false,false,Source().Size,time.AddSeconds(10))],false);}finally{timer.Stop();}
    Check(Last().Status=="完成"&&File.ReadAllText(Path.Combine(download,name))=="replacement\n"&&File.GetLastWriteTimeUtc(Path.Combine(download,name))==time.AddSeconds(10),"本機同名覆蓋與時間保留");
    var before=grid.Items.Count;await Transfer([new("folder","/folder",true,false,0,time)],true);Check(grid.Items.Count==before,"資料夾靜默略過");
-   var remoteSub="/enter-"+Guid.NewGuid().ToString("N");var remoteNested=remoteSub+"/nested.4gl";
-   c.CreateDirectory(remoteSub);c.WriteAllText(remoteNested,"nested");
+   var remoteSub="/enter-"+Guid.NewGuid().ToString("N");var remoteNested=remoteSub+"/a-first.4gl";var remoteSecond=remoteSub+"/b-second.4gl";
+   c.CreateDirectory(remoteSub);c.WriteAllText(remoteNested,"nested");c.WriteAllText(remoteSecond,"second");
    try
    {
     remote.Text="/";await (Task)typeof(MainWindow).GetMethod("LoadRemote",flags)!.Invoke(w,null)!;
@@ -61,12 +61,13 @@ class Program
     var busyField=typeof(MainWindow).GetField("busy",flags)!;
     while((bool)busyField.GetValue(w)!)await Task.Delay(10);
     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-    Check(remoteEnter.Handled&&remote.Text==remoteSub&&remoteList.Items.OfType<Entry>().Any(f=>f.Name=="nested.4gl")&&remoteList.IsKeyboardFocusWithin,"選取遠端資料夾按 Enter 進入該資料夾並保留清單焦點");
+    Check(remoteEnter.Handled&&remote.Text==remoteSub&&remoteList.SelectedIndex==0&&remoteList.SelectedItem is Entry {Name:"a-first.4gl"}&&System.Windows.Input.Keyboard.FocusedElement is DataGridCell {DataContext:Entry {Name:"a-first.4gl"}},"選取遠端資料夾按 Enter 進入該資料夾並將焦點定在第一個項目");
     remote.Text="/";await (Task)typeof(MainWindow).GetMethod("LoadRemote",flags)!.Invoke(w,null)!;
    }
    finally
    {
     if(c.Exists(remoteNested))c.DeleteFile(remoteNested);
+    if(c.Exists(remoteSecond))c.DeleteFile(remoteSecond);
     if(c.Exists(remoteSub))c.DeleteDirectory(remoteSub);
    }
    await Transfer([new("link","/link",false,true,0,time)],true);Check(Last().Status.Contains("符號連結"),"符號連結不傳送");

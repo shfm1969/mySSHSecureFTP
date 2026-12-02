@@ -90,7 +90,7 @@ class Program
   Check(pwdPanel.Children.OfType<TextBlock>().Any(t=>t.Text.Contains("測試主機 (10.0.0.8)")&&t.Text.Contains("tiptop"))&&ReferenceEquals(pwdPanel.Children.OfType<PasswordBox>().Single(),pwdBox),"密碼輸入視窗顯示主機與帳號並包含密碼欄位");
   pwdWindow.Close();
   window.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);window.UpdateLayout();
-  var bookmarkFolder=Path.Combine(AppContext.BaseDirectory,"path-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(bookmarkFolder);var child=Path.Combine(bookmarkFolder,"child");Directory.CreateDirectory(child);var childFile=Path.Combine(child,"inside.txt");File.WriteAllText(childFile,"inside");File.WriteAllText(Path.Combine(bookmarkFolder,"marker.txt"),"test");
+  var bookmarkFolder=Path.Combine(AppContext.BaseDirectory,"path-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(bookmarkFolder);var child=Path.Combine(bookmarkFolder,"child");Directory.CreateDirectory(child);var emptyChild=Path.Combine(child,"00-empty");Directory.CreateDirectory(emptyChild);var childFile=Path.Combine(child,"inside.txt");File.WriteAllText(childFile,"inside");File.WriteAllText(Path.Combine(bookmarkFolder,"marker.txt"),"test");
   try
   {
    const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
@@ -129,7 +129,10 @@ class Program
    Check(fileEnter.Handled&&path.Text==bookmarkFolder&&ReferenceEquals(localGrid.SelectedItem,fileEntry),"選取檔案按 Enter 不切換目錄且不移動選取列");
    var folderEntry=localGrid.Items.OfType<Entry>().First(f=>f.Name=="child");localGrid.SelectedItem=folderEntry;localGrid.Focus();
    var folderEnter=EnterKey();localGrid.RaiseEvent(folderEnter);Settle();
-   Check(folderEnter.Handled&&path.Text==child&&localGrid.Items.OfType<Entry>().Any(f=>f.Name=="inside.txt")&&localGrid.IsKeyboardFocusWithin,"選取本機資料夾按 Enter 進入該資料夾並保留清單焦點");
+   Check(folderEnter.Handled&&path.Text==child&&localGrid.SelectedIndex==0&&localGrid.SelectedItem is Entry {Name:"00-empty"}&&System.Windows.Input.Keyboard.FocusedElement is DataGridCell {DataContext:Entry {Name:"00-empty"}},"選取本機資料夾按 Enter 進入該資料夾並將焦點定在第一個項目");
+   var emptyEnter=EnterKey();localGrid.RaiseEvent(emptyEnter);Settle();
+   Check(emptyEnter.Handled&&path.Text==emptyChild&&localGrid.Items.Count==0&&localGrid.SelectedItem==null&&localGrid.IsKeyboardFocusWithin,"第一個項目為子資料夾時可直接再按 Enter 進入空資料夾並保留焦點");
+   typeof(MainWindow).GetMethod("LocalUp",flags)!.Invoke(window,[window,new RoutedEventArgs()]);Settle();
    typeof(MainWindow).GetMethod("LocalUp",flags)!.Invoke(window,[window,new RoutedEventArgs()]);Settle();
    var dragEntries=localGrid.Items.OfType<Entry>().ToArray();var dragFiles=dragEntries.Where(f=>!f.IsDirectory).ToArray();
    var localData=MainWindow.BuildFileDragData(dragEntries,false);
@@ -151,7 +154,7 @@ class Program
     if(list!=localGrid){typeof(MainWindow).GetMethod("SelectName",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!.Invoke(null,[list,"al",true]);Check(((Entry)list.SelectedItem).Name=="alpine.4gl","重複字首可循環定位下一個符合項目");}
    }
   }
-  finally{if(File.Exists(Path.Combine(bookmarkFolder,"F5-test.txt")))File.Delete(Path.Combine(bookmarkFolder,"F5-test.txt"));if(File.Exists(Path.Combine(bookmarkFolder,"marker.txt")))File.Delete(Path.Combine(bookmarkFolder,"marker.txt"));if(File.Exists(childFile))File.Delete(childFile);if(Directory.Exists(child))Directory.Delete(child);if(Directory.Exists(bookmarkFolder))Directory.Delete(bookmarkFolder);}
+  finally{if(File.Exists(Path.Combine(bookmarkFolder,"F5-test.txt")))File.Delete(Path.Combine(bookmarkFolder,"F5-test.txt"));if(File.Exists(Path.Combine(bookmarkFolder,"marker.txt")))File.Delete(Path.Combine(bookmarkFolder,"marker.txt"));if(File.Exists(childFile))File.Delete(childFile);if(Directory.Exists(emptyChild))Directory.Delete(emptyChild);if(Directory.Exists(child))Directory.Delete(child);if(Directory.Exists(bookmarkFolder))Directory.Delete(bookmarkFolder);}
   const System.Reflection.BindingFlags runFlags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
   var completion=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
   var originalCursor=System.Windows.Input.Mouse.OverrideCursor;
