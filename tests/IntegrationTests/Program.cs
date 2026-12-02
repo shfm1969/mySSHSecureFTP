@@ -27,15 +27,20 @@ class Program
   Task Transfer(Entry[] items,bool upload)=>(Task)typeof(MainWindow).GetMethod("Transfer",flags)!.Invoke(w,[items,upload])!;
   Entry Source()=>new(name,source,false,false,new FileInfo(source).Length,File.GetLastWriteTimeUtc(source));
   var remoteName="/"+name;
+  typeof(MainWindow).GetMethod("LoadLocal",flags)!.Invoke(w,null);
+  var selectedSource=(DataGrid)w.FindName("LocalFiles");selectedSource.SelectedItem=selectedSource.Items.OfType<Entry>().First(f=>f.FullPath==source);
   try
   {
    await Transfer([Source() with{Size=0,Modified=time.AddDays(-2)}],true);Check(Last().Status=="完成","本機清單資訊過期時仍以最新來源資訊上傳");
+   var localList=(DataGrid)w.FindName("LocalFiles");Check(localList.SelectedItems.Count==0&&localList.IsKeyboardFocusWithin,"上傳結束後清除選取並將焦點留在本機來源清單");
    Check(c.ReadAllBytes(remoteName).SequenceEqual(File.ReadAllBytes(source))&&c.GetLastWriteTimeUtc(remoteName)==time,"上傳保留內容與秒級時間");
    Check(LinuxAttributes.From(c.GetAttributes(remoteName))=="-rwxrwx--x","新增上傳檔案權限為 771");
    c.ChangePermissions(remoteName,640);
    var download=Path.Combine(folder,"下載測試資料夾");Directory.CreateDirectory(download);local.Text=download;
+   var selectedRemote=(DataGrid)w.FindName("RemoteFiles");selectedRemote.SelectedItem=selectedRemote.Items.OfType<Entry>().First(f=>f.Name==name);
    await Transfer([new(name,remoteName,false,false,Source().Size,time)],false);
    Check(Last().Status=="完成"&&File.ReadAllBytes(Path.Combine(download,name)).SequenceEqual(File.ReadAllBytes(source))&&File.GetLastWriteTimeUtc(Path.Combine(download,name))==time,"下載保留內容與秒級時間");
+   var remoteList=(DataGrid)w.FindName("RemoteFiles");Check(remoteList.SelectedItems.Count==0&&remoteList.IsKeyboardFocusWithin,"下載結束後清除選取並將焦點留在遠端來源清單");
    DispatcherTimer ConflictTimer(){var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(20)};timer.Tick+=(_,_)=>{foreach(Window dialog in Application.Current.Windows){if(dialog.Title!="同名檔案確認")continue;var panel=(StackPanel)dialog.Content;var buttons=panel.Children.OfType<StackPanel>().Last();buttons.Children.OfType<Button>().First(b=>(string)b.Content=="覆蓋").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));break;}};timer.Start();return timer;}
    File.WriteAllText(source,"replacement\n");File.SetLastWriteTimeUtc(source,time.AddSeconds(10));local.Text=folder;
    var timer=ConflictTimer();try{await Transfer([Source()],true);}finally{timer.Stop();}
@@ -55,6 +60,8 @@ class Program
   finally{if(c.IsConnected&&c.Exists(remoteName))c.DeleteFile(remoteName);c.Dispose();typeof(MainWindow).GetField("client",flags)!.SetValue(w,null);foreach(var file in Directory.GetFiles(folder,"*",SearchOption.AllDirectories))File.Delete(file);foreach(var dir in Directory.GetDirectories(folder))Directory.Delete(dir);Directory.Delete(folder);}
  }
 }
+
+
 
 
 

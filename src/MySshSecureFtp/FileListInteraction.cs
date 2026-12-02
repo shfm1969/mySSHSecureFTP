@@ -4,6 +4,13 @@ using System.Windows.Input;
 namespace MySshSecureFtp;
 public partial class MainWindow
 {
+ void FileSelectionChanged(object sender,SelectionChangedEventArgs e)
+ {
+  if(sender is not DataGrid grid)return;
+  var count=grid.SelectedItems.OfType<Entry>().Count(f=>!f.IsDirectory);
+  if(grid==LocalFiles)LocalSelectionCount.Text=$"本機已選取：{count} 個檔案";
+  else if(grid==RemoteFiles)RemoteSelectionCount.Text=$"遠端已選取：{count} 個檔案";
+ }
  readonly Dictionary<DataGrid,(string Prefix,DateTime Last)> nameSearch=[];
  void BeginLocalRename(Entry item)
  {
@@ -31,9 +38,20 @@ public partial class MainWindow
   else if(e.Key==Key.Enter){e.Handled=true;await CommitLocalRename(box);}
  }
  async void RenameEditorLostFocus(object s,KeyboardFocusChangedEventArgs e){if(s is TextBox box)await CommitLocalRename(box);}
- void FileListKeyDown(object s,KeyEventArgs e)
+ async void FileListKeyDown(object s,KeyEventArgs e)
  {
   if(s is not DataGrid grid||Keyboard.FocusedElement is TextBox||busy)return;
+  if(grid==LocalFiles&&e.Key==Key.Delete&&Keyboard.Modifiers==ModifierKeys.None&&grid.IsKeyboardFocusWithin)
+  {
+   e.Handled=true;DeleteLocal(grid,e);return;
+  }
+  if(e.Key==Key.F5&&Keyboard.Modifiers==ModifierKeys.None&&grid.IsKeyboardFocusWithin)
+  {
+   e.Handled=true;
+   if(grid==RemoteFiles&&client is not {IsConnected:true})return;
+   await Run(async()=>{if(grid==LocalFiles)LoadLocal();else await LoadRemote();});
+   await Dispatcher.InvokeAsync(()=>grid.Focus());return;
+  }
   if(grid==LocalFiles&&e.Key==Key.F2&&(grid.CurrentItem??grid.SelectedItem) is Entry item){e.Handled=true;BeginLocalRename(item);return;}
   if(e.Key==Key.Escape){nameSearch.Remove(grid);return;}
   if(e.Key==Key.Back&&nameSearch.TryGetValue(grid,out var state)&&state.Prefix.Length>0){e.Handled=true;var prefix=state.Prefix[..^1];nameSearch[grid]=(prefix,DateTime.UtcNow);if(prefix.Length>0)SelectName(grid,prefix,false);}
@@ -59,4 +77,5 @@ public partial class MainWindow
   }
  }
 }
+
 

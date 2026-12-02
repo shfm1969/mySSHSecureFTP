@@ -125,7 +125,21 @@ public partial class MainWindow
     }
    }
   }
-  finally{cancellation.Dispose();cancellation=null;Status.Text="本次傳輸結束";LoadLocal();if(c.IsConnected)await LoadRemote();}
+  finally
+  {
+   cancellation.Dispose();cancellation=null;Status.Text="本次傳輸結束";
+   try{LoadLocal();if(c.IsConnected)await LoadRemote();}
+   finally
+   {
+    await Dispatcher.InvokeAsync(()=>
+    {
+     var source=upload?LocalFiles:RemoteFiles;
+     source.UnselectAll();source.CurrentCell=new System.Windows.Controls.DataGridCellInfo();
+     source.Focus();System.Windows.Input.Keyboard.Focus(source);
+     source.UnselectAll();source.UnselectAllCells();
+    },System.Windows.Threading.DispatcherPriority.Input);
+   }
+  }
  }
 }
 

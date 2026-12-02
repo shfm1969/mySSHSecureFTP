@@ -12,6 +12,7 @@ class Program
   Check(LinuxAttributes.Format('l',Convert.ToInt32("777",8))=="lrwxrwxrwx","Linux 符號連結權限顯示");
   Check(LinuxAttributes.Format('-',Convert.ToInt32("6755",8))=="-rwsr-sr-x"&&LinuxAttributes.Format('-',Convert.ToInt32("6600",8))=="-rwS--S---","setuid 與 setgid 特殊權限顯示");
   Check(LinuxAttributes.Format('d',Convert.ToInt32("1777",8))=="drwxrwxrwt"&&LinuxAttributes.Format('d',Convert.ToInt32("1700",8))=="drwx-----T","sticky bit 特殊權限顯示");
+  Check(new Entry("demo.4gl","/demo.4gl",false,false,0,DateTime.UtcNow).Kind==".4gl"&&new Entry("README","/README",false,false,0,DateTime.UtcNow).Kind=="檔案"&&new Entry("folder.txt","/folder.txt",true,false,0,DateTime.UtcNow).Kind=="資料夾","類型顯示副檔名，無副檔名及資料夾保留文字標示");
   var shared=new Settings();var a=new Bookmark{Name="A",Path="C:\\A"};var b=new Bookmark{Name="B",Path="C:\\B"};var r=new Bookmark{Name="R",Path="/u1/test"};shared.LocalBookmarks.AddRange([a,b]);shared.RemoteBookmarks.Add(r);
   shared.SetDefault(false,a);shared.SetDefault(true,r);shared.SetDefault(false,b);
   Check(!a.IsDefault&&b.IsDefault&&r.IsDefault&&shared.DefaultPath(false)==b.Path&&shared.DefaultPath(true)==r.Path,"本機與遠端各保留一個共用預設路徑");
@@ -44,6 +45,16 @@ class Program
   CommitScenario(false,false,false);CommitScenario(true,false,false);CommitScenario(true,true,false);CommitScenario(false,false,true);
   Check(RemotePaths.Resolve("/u1/out","/repout")=="/u1/out","遠端絕對路徑保留使用者的連結名稱");
   Check(RemotePaths.Resolve("sub/../reports","/u1/out")=="/u1/out/reports"&&RemotePaths.Resolve("..","/u1/out")=="/u1","遠端相對路徑與上一層沿用邏輯路徑");
+  var retentionRoot=Path.Combine(AppContext.BaseDirectory,"retention-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(retentionRoot);
+  string[] retentionNames=["2026-10-19.jsonl","2026-10-20.jsonl","2026-10-29.jsonl","2026-10-30.jsonl","notes.jsonl","2026-10-01.txt"];
+  try
+  {
+   foreach(var name in retentionNames)File.WriteAllText(Path.Combine(retentionRoot,name),"test");
+   Store.CleanupLogs(retentionRoot,new DateTime(2026,10,29));
+   Check(!File.Exists(Path.Combine(retentionRoot,"2026-10-19.jsonl"))&&File.Exists(Path.Combine(retentionRoot,"2026-10-20.jsonl"))&&File.Exists(Path.Combine(retentionRoot,"2026-10-29.jsonl")),"操作紀錄保留今天及前九天，刪除更早紀錄");
+   Check(File.Exists(Path.Combine(retentionRoot,"2026-10-30.jsonl"))&&File.Exists(Path.Combine(retentionRoot,"notes.jsonl"))&&File.Exists(Path.Combine(retentionRoot,"2026-10-01.txt")),"紀錄清理不刪除未來日期及其他格式檔案");
+  }
+  finally{foreach(var name in retentionNames)File.Delete(Path.Combine(retentionRoot,name));Directory.Delete(retentionRoot);}
   var source=new DateTime(2026,10,23,1,2,3,DateTimeKind.Utc).AddTicks(7654321);
   Check(Store.Seconds(source)==new DateTime(2026,10,23,1,2,3,DateTimeKind.Utc),"UTC 修改時間截斷到秒");
   Check(Store.Seconds(source.ToLocalTime())==Store.Seconds(source),"本機時區轉換保留同一時間點");
@@ -51,6 +62,19 @@ class Program
   var folder=Path.Combine(AppContext.BaseDirectory,"myssh-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
   var dest=Path.Combine(folder,"dest.txt");var temp=Path.Combine(folder,"temp.part");
   try{File.WriteAllText(dest,"original");File.WriteAllText(temp,"updated");File.SetLastWriteTimeUtc(temp,Store.Seconds(source));File.Replace(temp,dest,null);Check(File.ReadAllText(dest)=="updated"&&Store.Seconds(File.GetLastWriteTimeUtc(dest))==Store.Seconds(source),"Windows 覆蓋後保留來源修改時間");}finally{foreach(var f in Directory.GetFiles(folder))File.Delete(f);Directory.Delete(folder);}
+  var copyRoot=Path.Combine(AppContext.BaseDirectory,"copy-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(copyRoot);
+  var copySource=Path.Combine(copyRoot,"source.txt");var copyTarget=Path.Combine(copyRoot,"目的資料夾");Directory.CreateDirectory(copyTarget);var copied=Path.Combine(copyTarget,"source.txt");
+  try
+  {
+   File.WriteAllText(copySource,"original");File.SetLastWriteTimeUtc(copySource,Store.Seconds(source));
+   LocalFileCopy.Copy(copySource,copied,false);
+   Check(File.ReadAllText(copySource)=="original"&&File.ReadAllText(copied)=="original"&&File.GetLastWriteTimeUtc(copied)==File.GetLastWriteTimeUtc(copySource),"本機複製保留來源與修改時間，支援中文目的資料夾");
+   File.WriteAllText(copySource,"updated");bool rejected=false;try{LocalFileCopy.Copy(copySource,copied,false);}catch(IOException){rejected=true;}
+   Check(rejected&&File.ReadAllText(copied)=="original"&&Directory.GetFiles(copyTarget).Length==1,"未允許覆蓋時保護同名檔並清除暫存");
+   LocalFileCopy.Copy(copySource,copied,true);LocalFileCopy.Copy(copySource,copySource,true);
+   Check(File.ReadAllText(copied)=="updated"&&File.ReadAllText(copySource)=="updated"&&Directory.GetFiles(copyTarget).Length==1,"允許覆蓋可換入新內容，複製到自身不破壞來源");
+  }
+  finally{File.Delete(copied);File.Delete(copySource);Directory.Delete(copyTarget);Directory.Delete(copyRoot);}
   var testSettings=Path.Combine(AppContext.BaseDirectory,"settings.json");if(File.Exists(testSettings))File.Delete(testSettings);
   var app=new App();app.InitializeComponent();var window=new MainWindow();window.Show();window.UpdateLayout();
   Check(window.FindName("LocalFiles") is DataGrid {Items.Count:>0},"本機檔案清單載入");
@@ -86,7 +110,23 @@ class Program
    var renameTask=(Task)typeof(MainWindow).GetMethod("CommitLocalRename",flags)!.Invoke(window,[editor])!;
    var renameFrame=new System.Windows.Threading.DispatcherFrame();renameTask.ContinueWith(_=>window.Dispatcher.BeginInvoke(()=>renameFrame.Continue=false));System.Windows.Threading.Dispatcher.PushFrame(renameFrame);renameTask.GetAwaiter().GetResult();
    Check(File.Exists(Path.Combine(bookmarkFolder,"renamed.txt"))&&!File.Exists(Path.Combine(bookmarkFolder,"marker.txt"))&&File.ReadAllText(Path.Combine(bookmarkFolder,"renamed.txt"))=="test","清單內改名實際更新檔名並保留內容");
-   File.Move(Path.Combine(bookmarkFolder,"renamed.txt"),Path.Combine(bookmarkFolder,"marker.txt"));
+   File.Move(Path.Combine(bookmarkFolder,"renamed.txt"),Path.Combine(bookmarkFolder,"marker.txt"));   var refreshFile=Path.Combine(bookmarkFolder,"F5-test.txt");File.WriteAllText(refreshFile,"refresh");
+   System.Windows.Input.KeyEventArgs F5()=>new(System.Windows.Input.Keyboard.PrimaryDevice,PresentationSource.FromVisual(window),Environment.TickCount,System.Windows.Input.Key.F5){RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+   path.Focus();var outsideF5=F5();path.RaiseEvent(outsideF5);Settle();
+   Check(!outsideF5.Handled&&!localGrid.Items.OfType<Entry>().Any(f=>f.Name=="F5-test.txt"),"焦點在路徑輸入欄時 F5 不觸發清單更新");
+   localGrid.Focus();var insideF5=F5();localGrid.RaiseEvent(insideF5);Settle();
+   Check(insideF5.Handled&&localGrid.Items.OfType<Entry>().Any(f=>f.Name=="F5-test.txt"),"焦點在本機清單時 F5 重新載入檔案");
+   var dragEntries=localGrid.Items.OfType<Entry>().ToArray();var dragFiles=dragEntries.Where(f=>!f.IsDirectory).ToArray();
+   var localData=MainWindow.BuildFileDragData(dragEntries,false);
+   Check((localData.GetData("LocalEntries") as Entry[])?.Length==2&&localData.GetFileDropList().Count==2&&localData.GetFileDropList().Contains(refreshFile),"本機多檔拖曳同時提供內部傳輸及 Windows 標準檔案路徑");
+   var remoteData=MainWindow.BuildFileDragData(dragEntries,true);
+   Check((remoteData.GetData("RemoteEntries") as Entry[])?.Length==2&&!remoteData.GetDataPresent(DataFormats.FileDrop),"遠端多檔拖曳保留全部檔案且不冒充本機路徑");
+   localGrid.SelectedItems.Clear();foreach(var file in dragFiles)localGrid.SelectedItems.Add(file);localGrid.ScrollIntoView(dragFiles[0]);Settle();
+   var selectedRow=(DataGridRow)localGrid.ItemContainerGenerator.ContainerFromItem(dragFiles[0]);
+   var mouseDown=new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount,System.Windows.Input.MouseButton.Left){RoutedEvent=UIElement.PreviewMouseLeftButtonDownEvent};mouseDown.Source=selectedRow;typeof(MainWindow).GetMethod("DragStart",flags)!.Invoke(window,[localGrid,mouseDown]);
+   Check(mouseDown.Handled&&localGrid.SelectedItems.Count==2&&((Entry[])typeof(MainWindow).GetField("dragSelection",flags)!.GetValue(window)!).Length==2,"按住已多選的檔案時保留完整拖曳選取");
+   typeof(MainWindow).GetMethod("DragEnd",flags)!.Invoke(window,[localGrid,new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount,System.Windows.Input.MouseButton.Left)]);
+   File.Delete(refreshFile);
    foreach(var list in new[]{localGrid,(DataGrid)window.FindName("RemoteFiles")})
    {
     if(list!=localGrid)list.ItemsSource=new[]{new Entry("alpha.4gl","/alpha.4gl",false,false,1,DateTime.UtcNow),new Entry("alpine.4gl","/alpine.4gl",false,false,1,DateTime.UtcNow)};
@@ -96,7 +136,7 @@ class Program
     if(list!=localGrid){typeof(MainWindow).GetMethod("SelectName",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!.Invoke(null,[list,"al",true]);Check(((Entry)list.SelectedItem).Name=="alpine.4gl","重複字首可循環定位下一個符合項目");}
    }
   }
-  finally{File.Delete(Path.Combine(bookmarkFolder,"marker.txt"));Directory.Delete(child);Directory.Delete(bookmarkFolder);}
+  finally{File.Delete(Path.Combine(bookmarkFolder,"F5-test.txt"));File.Delete(Path.Combine(bookmarkFolder,"marker.txt"));Directory.Delete(child);Directory.Delete(bookmarkFolder);}
   const System.Reflection.BindingFlags runFlags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
   var completion=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
   var originalCursor=System.Windows.Input.Mouse.OverrideCursor;
@@ -123,12 +163,23 @@ class Program
    sortingGrid.ItemsSource=samples.ToArray();apply.Invoke(window,[sortingGrid,"/sort-a"]);
    Check(((Entry)sortingGrid.Items[0]).Size==100&&sizeColumn.SortDirection==System.ComponentModel.ListSortDirection.Descending,"同一路徑更新清單保留使用者排序方向");
    apply.Invoke(window,[sortingGrid,"/sort-b"]);
-   Check(((Entry)sortingGrid.Items[0]).Name=="alpha.txt"&&sortingGrid.Columns.First(c=>c.SortMemberPath=="Name").SortDirection==System.ComponentModel.ListSortDirection.Ascending,"切換不同路徑自動以名稱升冪排序");
+   Check(((Entry)sortingGrid.Items[0]).Size==100&&sizeColumn.SortDirection==System.ComponentModel.ListSortDirection.Descending,"切換不同路徑保留大小降冪排序");   var filenames=new[]{"saxmt600_sub.4gl","saxmt600_multicary.4gl","saxmt600.4gl"};
+   sortingGrid.ItemsSource=filenames.Select(n=>new Entry(n,"/"+n,false,false,1,DateTime.UtcNow)).Prepend(new Entry("zzz-folder","/zzz-folder",true,false,0,DateTime.UtcNow)).ToArray();
+   apply.Invoke(window,[sortingGrid,"/punctuation"]);
+   ((ComboBox)window.FindName(sortingGrid.Name=="LocalFiles"?"LocalPath":"RemotePath")).Text="/punctuation";
+   click.Invoke(window,[sortingGrid,new DataGridSortingEventArgs(sortingGrid.Columns.First(c=>c.SortMemberPath=="Name"))]);
+   Check(sortingGrid.Items.OfType<Entry>().Select(f=>f.Name).SequenceEqual(new[]{"zzz-folder","saxmt600.4gl","saxmt600_multicary.4gl","saxmt600_sub.4gl"}),"名稱升冪：原檔排在底線版本前，資料夾仍置頂");
+   click.Invoke(window,[sortingGrid,new DataGridSortingEventArgs(sortingGrid.Columns.First(c=>c.SortMemberPath=="Name"))]);
+   Check(sortingGrid.Items.OfType<Entry>().Select(f=>f.Name).SequenceEqual(new[]{"zzz-folder","saxmt600_sub.4gl","saxmt600_multicary.4gl","saxmt600.4gl"}),"名稱降冪反轉檔案順序，資料夾仍置頂");
   }
   var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bitmap.Render(window);var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));using(var output=File.Create(Path.Combine(AppContext.BaseDirectory,"preview.png")))encoder.Save(output);
   window.Close();app.Shutdown();Console.WriteLine($"共 {checks} 項通過。");return 0;
  }
 }
+
+
+
+
 
 
 

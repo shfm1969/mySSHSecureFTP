@@ -1,7 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AssemblyName>mySSHSecureFTP</AssemblyName><Version>0.1.20</Version><ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AssemblyName>mySSHSecureFTP</AssemblyName><Version>0.1.31</Version><ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon></PropertyGroup>
 <ItemGroup><PackageReference Include="SSH.NET" Version="2026.0.0" /></ItemGroup>
 <ItemGroup><Resource Include="Assets/AppIcon.ico"/><None Update="Assets/LUCIDE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="LUCIDE-LICENSE.txt"/></ItemGroup></Project>
+
+
+
+
+
+
+
+
 
 
 

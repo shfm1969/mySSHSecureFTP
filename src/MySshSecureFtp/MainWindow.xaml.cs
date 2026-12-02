@@ -152,9 +152,9 @@ public partial class MainWindow : Window
  }
  async void RemoteDoubleClick(object s,MouseButtonEventArgs e){if(RemoteFiles.SelectedItem is Entry {IsDirectory:true} f)await Run(async()=>{RemotePath.Text=f.FullPath;await LoadRemote();});}
  static string JoinRemote(string path,string name)=>path.TrimEnd('/')+"/"+name;
- bool ValidLocalName(string name)
+ bool ValidLocalName(string name,bool allowUnicode=false)
  {
-  if(!ValidName(name)||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name.EndsWith('.')||name.EndsWith(' '))return false;
+  if(string.IsNullOrWhiteSpace(name)||name is "." or ".."||(!allowUnicode&&!Store.Supported(name))||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name.EndsWith('.')||name.EndsWith(' '))return false;
   var stem=name.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
   return stem is not ("CON" or "PRN" or "AUX" or "NUL")&&!(stem.Length==4&&(stem.StartsWith("COM")||stem.StartsWith("LPT"))&&stem[3]>='1'&&stem[3]<='9');
  }
@@ -201,17 +201,38 @@ public partial class MainWindow : Window
   });
  }
  bool ValidName(string? name)=>!string.IsNullOrWhiteSpace(name)&&name!="."&&name!=".."&&name.IndexOfAny(['/', '\\','\0'])<0&&Store.Supported(name);
- async void CreateDirectory(object s,RoutedEventArgs e){if(busy)return;var name=Dialogs.Input(this,"新增遠端資料夾");if(name==null)return;await Run(async()=>{if(!ValidName(name))throw new Exception("請輸入有效的 ASCII 名稱。");var c=RequireClient();var path=JoinRemote(RemotePath.Text,name);await Task.Run(()=>c.CreateDirectory(path));Store.Log(new{Operation="建立資料夾",Host=activeHost?.Host,Path=path});await LoadRemote();});}
+ async void CreateLocalDirectory(object s,RoutedEventArgs e)
+ {
+  if(busy)return;
+  var name=Dialogs.Input(this,"新增本機資料夾");if(name==null)return;
+  await Run(async()=>
+  {
+   if(!ValidLocalName(name,true))throw new IOException("請輸入有效的 Windows 資料夾名稱，可使用中文。");
+   var parent=Path.GetFullPath(LocalPath.Text);
+   if(!Directory.Exists(parent))throw new DirectoryNotFoundException("目前本機路徑已不存在，請先切換到有效路徑。");
+   var path=Path.Combine(parent,name);
+   if(Directory.Exists(path)||File.Exists(path))throw new IOException("已存在同名檔案或資料夾。");
+   await Task.Run(()=>Directory.CreateDirectory(path));
+   Store.Log(new{Operation="本機建立資料夾",Path=path,Result="完成"});
+   LoadLocal();
+   var created=LocalFiles.Items.OfType<Entry>().FirstOrDefault(f=>string.Equals(f.FullPath,path,StringComparison.OrdinalIgnoreCase));
+   if(created!=null){LocalFiles.SelectedItem=created;LocalFiles.CurrentItem=created;LocalFiles.ScrollIntoView(created);}
+  });
+ }
  async void RenameRemote(object s,RoutedEventArgs e){if(busy||RemoteFiles.SelectedItem is not Entry item)return;var name=Dialogs.Input(this,"重新命名",item.Name);if(name==null)return;await Run(async()=>{if(!ValidName(name))throw new Exception("請輸入有效的 ASCII 名稱。");var c=RequireClient();var path=JoinRemote(RemotePath.Text,name);await Task.Run(()=>c.RenameFile(item.FullPath,path));Store.Log(new{Operation="重新命名",Host=activeHost?.Host,Source=item.FullPath,Destination=path});await LoadRemote();});}
  async void DeleteRemote(object s,RoutedEventArgs e){if(busy)return;var items=RemoteFiles.SelectedItems.Cast<Entry>().Where(f=>!f.IsDirectory).ToArray();if(items.Length==0)return;if(MessageBox.Show(this,"永久刪除下列遠端檔案？\n"+string.Join("\n",items.Select(f=>f.Name)),"刪除確認",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;await Run(async()=>{var c=RequireClient();foreach(var item in items){await Task.Run(()=>c.DeleteFile(item.FullPath));Store.Log(new{Operation="刪除",Host=activeHost?.Host,Path=item.FullPath});}await LoadRemote();});}
  void OpenLogs(object s,RoutedEventArgs e){var path=Path.Combine(Store.Root,"logs");Directory.CreateDirectory(path);Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}
  void CancelTransfer(object s,RoutedEventArgs e)=>cancellation?.Cancel();
  void WindowClosing(object? s,CancelEventArgs e){if(busy){e.Cancel=true;MessageBox.Show(this,"請先取消傳輸並等待目前操作結束。");return;}client?.Dispose();}
- void DragStart(object s,MouseButtonEventArgs e)=>dragPoint=e.GetPosition(this);
- void StartDrag(DataGrid grid,bool remote,MouseEventArgs e){if(busy||e.LeftButton!=MouseButtonState.Pressed||grid.Items.OfType<Entry>().Any(f=>f.IsRenaming))return;var pos=e.GetPosition(this);if(Math.Abs(pos.X-dragPoint.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(pos.Y-dragPoint.Y)<SystemParameters.MinimumVerticalDragDistance)return;var items=grid.SelectedItems.Cast<Entry>().ToArray();if(items.Length==0)return;var data=new DataObject();data.SetData(remote?"RemoteEntries":"LocalEntries",items);DragDrop.DoDragDrop(grid,data,DragDropEffects.Copy);}
  void LocalDrag(object s,MouseEventArgs e)=>StartDrag(LocalFiles,false,e);
  void RemoteDrag(object s,MouseEventArgs e)=>StartDrag(RemoteFiles,true,e);
- async void LocalDrop(object s,DragEventArgs e){e.Handled=true;if(e.Data.GetData("RemoteEntries") is Entry[] items)await Run(()=>Transfer(items,false));}
+ async void LocalDrop(object s,DragEventArgs e)
+ {
+  e.Handled=true;if(busy)return;
+  if(e.Data.GetData("RemoteEntries") is Entry[] items)await Run(()=>Transfer(items,false));
+  else if(e.Data.GetData("LocalEntries") is Entry[] local&&LocalDropFolder(e) is Entry folder)
+   await Run(()=>CopyLocalFiles(local,folder.FullPath));
+ }
  async void RemoteDrop(object s,DragEventArgs e){e.Handled=true;if(e.Data.GetData("LocalEntries") is Entry[] items)await Run(()=>Transfer(items,true));else if(e.Data.GetData(DataFormats.FileDrop) is string[] paths)await Run(()=>{var files=paths.Where(File.Exists).Select(p=>{var f=new FileInfo(p);return new Entry(f.Name,f.FullName,false,(f.Attributes&FileAttributes.ReparsePoint)!=0,f.Length,f.LastWriteTimeUtc);}).ToArray();return Transfer(files,true);});}
  async void Upload(object s,RoutedEventArgs e){var items=LocalFiles.SelectedItems.Cast<Entry>().ToArray();await Run(()=>Transfer(items,true));}
  async void Download(object s,RoutedEventArgs e){var items=RemoteFiles.SelectedItems.Cast<Entry>().ToArray();await Run(()=>Transfer(items,false));}
